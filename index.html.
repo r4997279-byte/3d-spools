@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Учёт пластика 3D</title>
+    <style>
+        * { box-sizing: border-box; font-family: Arial, sans-serif; }
+        body { background: #0f172a; color: #f8fafc; margin: 0; padding: 16px; display: flex; justify-content: center; }
+        .box { width: 100%; max-width: 450px; }
+        h1 { text-align: center; font-size: 22px; }
+        .card { background: #1e293b; padding: 18px; border-radius: 16px; margin-bottom: 16px; }
+        label { display: block; color: #94a3b8; font-size: 13px; margin: 12px 0 6px; }
+        input, select { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 16px; }
+        input[type="color"] { height: 48px; padding: 4px; cursor: pointer; }
+        button, a.btn { display: block; width: 100%; padding: 14px; border: none; border-radius: 12px; background: #3b82f6; color: #fff; font-size: 16px; font-weight: bold; text-align: center; text-decoration: none; cursor: pointer; margin-top: 16px; }
+        .btn-green { background: #22c55e; }
+        .btn-red { background: #ef4444; margin-top: 10px; }
+        .btn-gray { background: #334155; margin-top: 0; margin-bottom: 14px; }
+        .item { display: flex; justify-content: space-between; align-items: center; background: #0f172a; padding: 14px; border-radius: 12px; margin-bottom: 10px; border-left: 8px solid #fff; cursor: pointer; }
+        .color-banner { height: 90px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: bold; text-shadow: 0 1px 4px #000; margin-bottom: 16px; border: 2px solid rgba(255,255,255,0.2); }
+        .bar-bg { width: 100%; height: 14px; background: #0f172a; border-radius: 10px; overflow: hidden; margin: 12px 0; }
+        .bar-fill { height: 100%; background: #22c55e; width: 100%; }
+        .qr-wrap { background: #fff; padding: 14px; border-radius: 12px; display: inline-block; margin: 12px auto; }
+        .qr-wrap img { display: block; width: 180px; height: 180px; }
+        .hide { display: none; }
+    </style>
+</head>
+<body>
+<div class="box">
+    <div id="pageHome">
+        <h1>🧵 Катушки пластика</h1>
+        <div class="card">
+            <label>Название цвета (например: Белый)</label>
+            <input type="text" id="inName" placeholder="Введите цвет">
+            <div style="display:flex; gap:10px;">
+                <div style="flex:1;">
+                    <label>Пластик</label>
+                    <select id="inMat">
+                        <option value="PLA">PLA</option>
+                        <option value="PETG">PETG</option>
+                        <option value="ABS">ABS</option>
+                        <option value="TPU">TPU</option>
+                    </select>
+                </div>
+                <div style="width:90px;">
+                    <label>Цвет</label>
+                    <input type="color" id="inHex" value="#3b82f6">
+                </div>
+            </div>
+            <label>Вес катушки (грамм)</label>
+            <input type="number" id="inWeight" value="1000">
+            <button type="button" onclick="createSpool()">Создать катушку и QR-код</button>
+        </div>
+        <div class="card">
+            <h3 style="margin-top:0;">Мои катушки</h3>
+            <div id="listBox"></div>
+        </div>
+    </div>
+
+    <div id="pageCard" class="hide">
+        <button type="button" class="btn-gray" onclick="showHome()">← Назад ко всем катушкам</button>
+        <div class="card">
+            <div id="cardBanner" class="color-banner"></div>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="color:#94a3b8;">Осталось:</span>
+                <span id="cardWeight" style="font-size:28px; font-weight:bold;">0 г</span>
+            </div>
+            <div class="bar-bg"><div id="cardBar" class="bar-fill"></div></div>
+            <label>Сколько грамм потратили на печать?</label>
+            <div style="display:flex; gap:10px;">
+                <input type="number" id="inUse" placeholder="Например: 35">
+                <button type="button" class="btn-green" onclick="useGrams()" style="margin-top:0; width:130px;">Списать</button>
+            </div>
+        </div>
+        <div class="card" style="text-align:center;">
+            <h3 style="margin-top:0;">QR-код для наклейки</h3>
+            <div class="qr-wrap"><img id="qrImg" src="" alt="QR"></div>
+            <a id="qrLink" class="btn" href="#" target="_blank">Скачать картинку QR-кода</a>
+            <button type="button" class="btn-red" onclick="removeSpool()">Удалить катушку</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    var db = JSON.parse(localStorage.getItem('spools_v2') || '[]');
+    var activeId = null;
+
+    function save() {
+        localStorage.setItem('spools_v2', JSON.stringify(db));
+    }
+
+    function createSpool() {
+        var name = document.getElementById('inName').value.trim() || 'Пластик';
+        var mat = document.getElementById('inMat').value;
+        var hex = document.getElementById('inHex').value;
+        var w = parseInt(document.getElementById('inWeight').value, 10) || 1000;
+        var id = 's' + Date.now();
+        db.unshift({ id: id, name: name, mat: mat, hex: hex, total: w, left: w });
+        save();
+        document.getElementById('inName').value = '';
+        openCard(id);
+    }
+
+    function drawList() {
+        var box = document.getElementById('listBox');
+        if (db.length === 0) {
+            box.innerHTML = '<p style="color:#94a3b8; text-align:center;">Список пуст</p>';
+            return;
+        }
+        var html = '';
+        for (var i = 0; i < db.length; i++) {
+            var s = db[i];
+            html += '<div class="item" style="border-left-color:' + s.hex + '" onclick="openCard(\'' + s.id + '\')">' +
+                    '<div><b>' + s.name + ' (' + s.mat + ')</b><br><small style="color:#94a3b8;">Из ' + s.total + ' г</small></div>' +
+                    '<div style="font-size:18px; font-weight:bold;">' + s.left + ' г</div></div>';
+        }
+        box.innerHTML = html;
+    }
+
+    function openCard(id) {
+        var s = null;
+        for (var i = 0; i < db.length; i++) {
+            if (db[i].id === id) { s = db[i]; break; }
+        }
+        if (!s) { showHome(); return; }
+        activeId = id;
+        history.replaceState(null, '', '?id=' + id);
+        document.getElementById('pageHome').classList.add('hide');
+        document.getElementById('pageCard').classList.remove('hide');
+
+        var banner = document.getElementById('cardBanner');
+        banner.style.backgroundColor = s.hex;
+        banner.textContent = s.mat + ' • ' + s.name;
+        document.getElementById('cardWeight').textContent = s.left + ' г';
+
+        var pct = Math.max(0, Math.min(100, (s.left / s.total) * 100));
+        var bar = document.getElementById('cardBar');
+        bar.style.width = pct + '%';
+        bar.style.background = pct < 20 ? '#ef4444' : '#22c55e';
+
+        var link = window.location.origin + window.location.pathname + '?id=' + id;
+        var qr = 'https://qrserver.com' + encodeURIComponent(link);
+        document.getElementById('qrImg').src = qr;
+        document.getElementById('qrLink').href = qr;
+    }
+
+    function useGrams() {
+        var val = parseInt(document.getElementById('inUse').value, 10);
+        if (!val || val <= 0) return;
+        for (var i = 0; i < db.length; i++) {
+            if (db[i].id === activeId) {
+                db[i].left = Math.max(0, db[i].left - val);
+                save();
+                document.getElementById('inUse').value = '';
+                openCard(activeId);
+                break;
+            }
+        }
+    }
+
+    function removeSpool() {
+        if (!confirm('Удалить катушку?')) return;
+        db = db.filter(function(x) { return x.id !== activeId; });
+        save();
+        showHome();
+    }
+
+    function showHome() {
+        activeId = null;
+        history.replaceState(null, '', window.location.pathname);
+        document.getElementById('pageCard').classList.add('hide');
+        document.getElementById('pageHome').classList.remove('hide');
+        drawList();
+    }
+
+    var start = new URLSearchParams(window.location.search).get('id');
+    if (start) { openCard(start); } else { drawList(); }
+</script>
+</body>
+</html>
