@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Учёт пластика 3D-печати</title>
-    <script src="https://cloudflare.com"></script>
     <style>
         :root {
             --bg: #0f172a;
@@ -23,7 +22,7 @@
         label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; margin-top: 12px; }
         input, select { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 16px; }
         input[type="color"] { height: 48px; padding: 4px; cursor: pointer; }
-        button { width: 100%; padding: 14px; border: none; border-radius: 12px; background: var(--accent); color: white; font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 16px; transition: 0.2s; }
+        button, .btn-link { display: block; text-align: center; text-decoration: none; width: 100%; padding: 14px; border: none; border-radius: 12px; background: var(--accent); color: white; font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 16px; }
         button:active { transform: scale(0.98); }
         .btn-green { background: var(--success); }
         .btn-outline { background: transparent; border: 1px solid #475569; margin-top: 8px; }
@@ -35,14 +34,14 @@
         .color-preview { width: 100%; height: 90px; border-radius: 12px; margin-bottom: 16px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 20px; text-shadow: 0 1px 4px rgba(0,0,0,0.8); border: 2px solid rgba(255,255,255,0.2); }
         .progress-bg { width: 100%; height: 14px; background: #0f172a; border-radius: 10px; overflow: hidden; margin: 12px 0; }
         .progress-fill { height: 100%; background: var(--success); transition: width 0.3s; }
-        #qrcode { background: white; padding: 16px; border-radius: 12px; display: flex; justify-content: center; margin: 16px auto; width: fit-content; }
+        .qr-box { background: white; padding: 14px; border-radius: 12px; display: inline-block; margin: 14px auto; }
+        .qr-box img { display: block; width: 180px; height: 180px; }
         .hidden { display: none; }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <!-- ЭКРАН 1: СПИСОК КАТУШЕК И ДОБАВЛЕНИЕ -->
     <div id="homeView">
         <h1>🧵 Мои катушки пластика</h1>
 
@@ -71,7 +70,7 @@
             <label>Вес пластика (грамм)</label>
             <input type="number" id="initialWeight" value="1000" min="1">
 
-            <button onclick="addSpool()">Создать катушку и QR-код</button>
+            <button type="button" id="createBtn">Создать катушку и QR-код</button>
         </div>
 
         <div class="card">
@@ -80,9 +79,8 @@
         </div>
     </div>
 
-    <!-- ЭКРАН 2: КАРТОЧКА КАТУШКИ (ОТКРЫВАЕТСЯ ПО QR-КОДУ) -->
     <div id="detailView" class="hidden">
-        <button class="btn-outline" onclick="goHome()" style="margin-top:0; margin-bottom:14px;">← К списку всех катушек</button>
+        <button type="button" class="btn-outline" id="backBtn" style="margin-top:0; margin-bottom:14px;">← К списку всех катушек</button>
         
         <div class="card">
             <div id="detailColorBox" class="color-preview"></div>
@@ -99,35 +97,45 @@
             <label>Сколько грамм ушло на печать?</label>
             <div style="display:flex; gap:10px;">
                 <input type="number" id="deductInput" placeholder="Например: 45" min="1">
-                <button class="btn-green" onclick="deductWeight()" style="margin-top:0; width:140px;">Списать</button>
+                <button type="button" class="btn-green" id="deductBtn" style="margin-top:0; width:140px;">Списать</button>
             </div>
         </div>
 
         <div class="card" style="text-align:center;">
             <h3 style="margin-top:0;">🏷 QR-код для наклейки на катушку</h3>
-            <p style="font-size:13px; color:var(--muted);">Распечатайте и наклейте на боковину катушки</p>
-            <div id="qrcode"></div>
-            <button onclick="downloadQR()">💾 Скачать картинку QR-кода</button>
-            <button class="btn-danger" onclick="deleteCurrentSpool()">🗑 Удалить катушку</button>
+            <p style="font-size:13px; color:var(--muted);">Нажмите на кнопку ниже, чтобы открыть и сохранить QR-код</p>
+            <div class="qr-box">
+                <img id="qrImage" src="" alt="QR Code">
+            </div>
+            <a id="openQrLink" class="btn-link" href="#" target="_blank">💾 Открыть / Скачать QR-код</a>
+            <button type="button" class="btn-danger" id="deleteBtn">🗑 Удалить катушку</button>
         </div>
     </div>
 </div>
 
 <script>
-    let spools = JSON.parse(localStorage.getItem('my_3d_spools')) || [];
-    let currentSpoolId = null;
+    var spools = [];
+    try {
+        spools = JSON.parse(localStorage.getItem('my_3d_spools')) || [];
+    } catch (e) {
+        spools = [];
+    }
+    var currentSpoolId = null;
 
     function saveSpools() {
-        localStorage.setItem('my_3d_spools', JSON.stringify(spools));
+        try {
+            localStorage.setItem('my_3d_spools', JSON.stringify(spools));
+        } catch (e) {}
     }
 
     function addSpool() {
-        const name = document.getElementById('colorName').value.trim() || 'Без названия';
-        const material = document.getElementById('material').value;
-        const hex = document.getElementById('colorHex').value;
-        const weight = parseInt(document.getElementById('initialWeight').value) || 1000;
+        var nameInput = document.getElementById('colorName');
+        var name = nameInput.value.trim() || 'Без названия';
+        var material = document.getElementById('material').value;
+        var hex = document.getElementById('colorHex').value;
+        var weight = parseInt(document.getElementById('initialWeight').value, 10) || 1000;
 
-        const newSpool = {
+        var newSpool = {
             id: Date.now().toString(36),
             name: name,
             material: material,
@@ -138,82 +146,73 @@
 
         spools.unshift(newSpool);
         saveSpools();
-        document.getElementById('colorName').value = '';
+        nameInput.value = '';
         openSpool(newSpool.id);
     }
 
     function renderList() {
-        const list = document.getElementById('spoolList');
+        var list = document.getElementById('spoolList');
         if (spools.length === 0) {
             list.innerHTML = '<p style="color:var(--muted); text-align:center;">Пока нет катушек. Добавьте первую выше!</p>';
             return;
         }
-        list.innerHTML = spools.map(s => `
-            <div class="spool-item" style="border-left-color: ${s.hex}" onclick="openSpool('${s.id}')">
-                <div class="spool-info">
-                    <h3>${s.name} (${s.material})</h3>
-                    <p>Из ${s.total} г</p>
-                </div>
-                <div class="weight-badge">${s.remaining} г</div>
-            </div>
-        `).join('');
+        list.innerHTML = '';
+        spools.forEach(function(s) {
+            var item = document.createElement('div');
+            item.className = 'spool-item';
+            item.style.borderLeftColor = s.hex;
+            item.innerHTML = '<div class="spool-info"><h3>' + s.name + ' (' + s.material + ')</h3><p>Из ' + s.total + ' г</p></div><div class="weight-badge">' + s.remaining + ' г</div>';
+            item.onclick = function() { openSpool(s.id); };
+            list.appendChild(item);
+        });
     }
 
     function openSpool(id) {
-        const spool = spools.find(s => s.id === id);
+        var spool = null;
+        for (var i = 0; i < spools.length; i++) {
+            if (spools[i].id === id) { spool = spools[i]; break; }
+        }
         if (!spool) { goHome(); return; }
 
         currentSpoolId = id;
-        window.history.replaceState(null, '', '?id=' + id);
+        try {
+            window.history.replaceState(null, '', '?id=' + id);
+        } catch (e) {}
 
         document.getElementById('homeView').classList.add('hidden');
         document.getElementById('detailView').classList.remove('hidden');
 
-        const colorBox = document.getElementById('detailColorBox');
+        var colorBox = document.getElementById('detailColorBox');
         colorBox.style.backgroundColor = spool.hex;
-        colorBox.textContent = `${spool.material} • ${spool.name}`;
+        colorBox.textContent = spool.material + ' • ' + spool.name;
 
-        document.getElementById('detailWeightText').textContent = `${spool.remaining} г`;
-        const percent = Math.max(0, Math.min(100, (spool.remaining / spool.total) * 100));
-        const bar = document.getElementById('detailProgress');
+        document.getElementById('detailWeightText').textContent = spool.remaining + ' г';
+        var percent = Math.max(0, Math.min(100, (spool.remaining / spool.total) * 100));
+        var bar = document.getElementById('detailProgress');
         bar.style.width = percent + '%';
         bar.style.background = percent < 20 ? 'var(--danger)' : 'var(--success)';
 
-        // Генерация QR-кода со ссылкой на эту катушку
-        const qrContainer = document.getElementById('qrcode');
-        qrContainer.innerHTML = '';
-        const qrUrl = window.location.origin + window.location.pathname + '?id=' + id;
-        new QRCode(qrContainer, {
-            text: qrUrl,
-            width: 180,
-            height: 180,
-            colorDark: "#000000",
-            colorLight: "#ffffff",
-            correctLevel: QRCode.CorrectLevel.H
-        });
+        var qrUrl = window.location.origin + window.location.pathname + '?id=' + id;
+        var qrApiUrl = 'https://qrserver.com' + encodeURIComponent(qrUrl);
+        document.getElementById('qrImage').src = qrApiUrl;
+        document.getElementById('openQrLink').href = qrApiUrl;
     }
 
     function deductWeight() {
-        const used = parseInt(document.getElementById('deductInput').value);
+        var input = document.getElementById('deductInput');
+        var used = parseInt(input.value, 10);
         if (!used || used <= 0) return;
 
-        const spool = spools.find(s => s.id === currentSpoolId);
-        if (spool) {
-            spool.remaining = Math.max(0, spool.remaining - used);
-            saveSpools();
-            document.getElementById('deductInput').value = '';
-            openSpool(currentSpoolId);
+        for (var i = 0; i < spools.length; i++) {
+            if (spools[i].id === currentSpoolId) {
+                spools[i].remaining = Math.max(0, spools[i].remaining - used);
+                saveSpools();
+                input.value = '';
+                openSpool(currentSpoolId);
+                break;
+            }
         }
     }
 
-    function downloadQR() {
-        const img = document.querySelector('#qrcode img');
-        if (!img) return;
-        const spool = spools.find(s => s.id === currentSpoolId);
-        const link = document.createElement('a');
-        link.download = `QR_${spool.material}_${spool.name}.png`;
-        link.href = img.src;
-        link.click();
-    }
-
     function deleteCurrentSpool() {
+        if (!confirm('Удалить эту катушку?')) return;
